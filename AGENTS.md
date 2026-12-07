@@ -457,12 +457,12 @@ Write(file_path="docs/example-notes.md", content=<verbatim>)
 
 ---
 
-## 项目管理：ADO issues（2026-12-07 接入）
+## 项目管理：ADO + GitHub 双端 issues（2026-12-07 接入，双 remote）
 
-> 唯一事实源：ADO Epic #135 `Development ledger`（Galaxy 项目）；新工作先建 item 再实现；提交写 `AB#<id>` 关联。
-> GitHub issues 不用（web 仓 disabled，core 仓零 issue）。
+> 双端同源：ADO Epic #135 `Development ledger`（Galaxy 项目）与 GitHub `kamasylvia/galaxy-core#21` 互为镜像；13 个 backlog 主题 ADO #50/#52/#59/#60/#61/#62/#69/#71/#72/#73/#76/#85/#111 ↔ GH #8–#20 一一对应。
+> 新工作先在双端各建 item/issue 再实现；提交关联只鼓励不强制（能关联就 `AB#N` / `Refs #N`，纯维护提交可无关联，不硬凑编号）。
 > 本地 `.work/` 已归档停写（各文件顶部横幅），教训以评论贴到归属 item 下。
-> 关 item 先 comment（根因 + 修复 + 验证）再 Closed；删 item 仅明显重复项（进回收站，可恢复）。
+> 关 item 先 comment（根因 + 修复 + 验证）再 Closed；删 item 仅明显重复项（进回收站，可恢复）；两端状态保持一致。
 
 ## 维护
 
