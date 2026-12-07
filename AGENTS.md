@@ -457,6 +457,13 @@ Write(file_path="docs/example-notes.md", content=<verbatim>)
 
 ---
 
+## 项目管理：ADO issues（2026-12-07 接入）
+
+> 唯一事实源：ADO Epic #135 `Development ledger`（Galaxy 项目）；新工作先建 item 再实现；提交写 `AB#<id>` 关联。
+> GitHub issues 不用（web 仓 disabled，core 仓零 issue）。
+> 本地 `.work/` 已归档停写（各文件顶部横幅），教训以评论贴到归属 item 下。
+> 关 item 先 comment（根因 + 修复 + 验证）再 Closed；删 item 仅明显重复项（进回收站，可恢复）。
+
 ## 维护
 
 - 约定(架构/DI/命名/命令/测试)+ 排查 SOP → **本文件**（公开仓唯一事实源，内部台账不公开）
