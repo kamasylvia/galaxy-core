@@ -363,13 +363,13 @@ Co-Authored-By: Claude Opus 4.7 <noreply@anthropic.com>
 
 ### 现状（2026-06-16 已修复，2026-06-25 时区校正）
 - 生产 `settings.toml` 无 `auto_sync_interval_minutes` → 纯定时：**00:10 K线** + **00:00 日历检查**（仅 12/20-12/31 真同步，余空转）。**触发时刻按北京时间解释**（`scheduler.py` 的 `_now_cst()`，服务器系统时区为 UTC，见 §3 2026-06-25 审计）。
-- 守护由 systemd user service `galaxy-core.service` 负责，unit 文件见 `docs/galaxy-core.service`，部署副本在 `~/.config/systemd/user/galaxy-core.service`。
+- 守护由 systemd user service `galaxy-core.service` 负责，unit 文件见 `docs/operations/galaxy-core.service`，部署副本在 `~/.config/systemd/user/galaxy-core.service`。
 - 进程由 `Restart=on-failure` + `StartLimitBurst=5` 守护，崩溃 10s 后自动重启。
 - 日志进 journald：`journalctl --user -u galaxy-core.service`，同时按进程实例写 `logs/{date}/{time}.log`。
 
 ### 部署步骤（新机器）
 ```bash
-cp docs/galaxy-core.service ~/.config/systemd/user/
+cp docs/operations/galaxy-core.service ~/.config/systemd/user/
 # 编辑 unit：WorkingDirectory / EnvironmentFile / ExecStart 改为实际路径
 # 非 NixOS：删除 Environment=LD_LIBRARY_PATH 行
 systemctl --user daemon-reload

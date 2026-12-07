@@ -1,0 +1,20 @@
+[Unit]
+Description=Galaxy Core - 每日 SDK 会话刷新定时器
+# 部署:cp docs/operations/galaxy-core-refresh.{service,timer} ~/.config/systemd/user/
+#       systemctl --user daemon-reload
+#       systemctl --user enable --now galaxy-core-refresh.timer
+#       systemctl --user start galaxy-core-refresh.service   # 手动触发一次验证
+# 注意:Persistent=true 会在 daemon-reload 后补跑一次,属正常
+
+[Timer]
+# 03:50 UTC = 北京 11:50:每日重启主服务换新 TGW 会话(SDK 长会话 3-4 天后
+# query 类接口静默返空,2026-09-04/09-08 两次实证;timer 保证会话 <24h)
+OnCalendar=*-*-* 03:50:00 UTC
+# 16:05 UTC = 北京 00:05:日志午夜轮转偶发静默断流(2026-09-10/11 实证),
+# 此重启兜底重建 handler,损失窗口 ≤5 分钟心跳
+OnCalendar=*-*-* 16:05:00 UTC
+Persistent=true
+Unit=galaxy-core-refresh.service
+
+[Install]
+WantedBy=timers.target

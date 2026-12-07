@@ -1,0 +1,9 @@
+[Unit]
+Description=Galaxy Core - SDK 会话每日刷新(重启主服务换新 TGW 会话)
+
+[Service]
+Type=oneshot
+# reset-failed 防 StartLimit 残留计数卡启动;restart 换新 TGW 会话
+# NixOS 路径;非 NixOS 把 /run/current-system/sw/bin/systemctl 改成 /usr/bin/systemctl
+ExecStart=/run/current-system/sw/bin/systemctl --user reset-failed galaxy-core.service
+ExecStart=/run/current-system/sw/bin/systemctl --user restart galaxy-core.service
