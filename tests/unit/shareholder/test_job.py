@@ -19,6 +19,12 @@ from galaxy_core.shared_kernel.exceptions.api import (
 )
 
 TODAY = date(2026, 12, 10)
+FIRST_SYNC_DATE = date(2013, 1, 1)
+
+
+def _capped(last: date, days: int = 365) -> date:
+    """每晚封顶后的水位终点 = min(today, last + 窗口)."""
+    return min(TODAY, last + timedelta(days=days))
 
 
 @pytest.fixture(autouse=True)
@@ -112,13 +118,15 @@ class TestDispatch:
 
 class TestWindow:
     @pytest.mark.asyncio
-    async def test_first_sync_uses_default_start(self, job, provider, last_sync):
+    async def test_first_sync_uses_default_start_and_is_capped(self, job, provider, last_sync):
+        """首次采集(水位空)锚 20130101,同样封顶——否则新库首轮就是 13 年."""
         await job._sync_table(ShareholderTable.SHARE_HOLDER, TODAY, ["600000.SH"])
         args = provider.fetch_table.await_args
+        capped = _capped(FIRST_SYNC_DATE)
         assert args.args[2] == 20130101
-        assert args.args[3] == int(TODAY.strftime("%Y%m%d"))
+        assert args.args[3] == int(capped.strftime("%Y%m%d"))
         last_sync.set_last_sync_date.assert_awaited_once_with(
-            "shareholder_share_holder", None, TODAY
+            "shareholder_share_holder", None, capped
         )
 
     @pytest.mark.asyncio
@@ -138,13 +146,97 @@ class TestWindow:
         assert provider.fetch_table.await_args.args[2] == expected_begin
 
     @pytest.mark.asyncio
-    async def test_restricted_forwards_730_but_watermark_is_today(self, job, provider, last_sync):
+    async def test_restricted_forward_applies_on_capped_end(self, job, provider, last_sync):
+        """前瞻 730 天加在封顶终点上;水位 = 封顶终点(不随前瞻飘到未来)."""
+        last = date(2024, 1, 1)
+        last_sync.get_last_sync_date = AsyncMock(return_value=last)
         await job._sync_table(ShareholderTable.EQUITY_RESTRICTED, TODAY, ["600000.SH"])
-        end = provider.fetch_table.await_args.args[3]
-        assert end == int((TODAY + timedelta(days=730)).strftime("%Y%m%d"))
-        last_sync.set_last_sync_date.assert_awaited_once_with(
-            "shareholder_equity_restricted", None, TODAY
+        capped = _capped(last)
+        assert capped < TODAY  # 本轮被封顶,不是 today
+        assert provider.fetch_table.await_args.args[3] == int(
+            (capped + timedelta(days=730)).strftime("%Y%m%d")
         )
+        last_sync.set_last_sync_date.assert_awaited_once_with(
+            "shareholder_equity_restricted", None, capped
+        )
+
+
+class TestNightlyCap:
+    """每晚封顶:水位落后时单轮最多补 nightly_max_backfill_days 天."""
+
+    @pytest.mark.asyncio
+    async def test_cross_year_split_when_watermark_far_behind(self, job, provider, last_sync):
+        """水位 2025-01-20 + 365 天跨年到 2026-01-20 < today → 本轮只到 2026-01-20."""
+        last = date(2025, 1, 20)
+        last_sync.get_last_sync_date = AsyncMock(return_value=last)
+        await job._sync_table(ShareholderTable.SHARE_HOLDER, TODAY, ["600000.SH"])
+        args = provider.fetch_table.await_args
+        capped = date(2026, 1, 20)
+        expected_begin = int((last + timedelta(days=1) - timedelta(days=180)).strftime("%Y%m%d"))
+        assert args.args[2] == expected_begin
+        assert args.args[3] == int(capped.strftime("%Y%m%d"))
+        last_sync.set_last_sync_date.assert_awaited_once_with(
+            "shareholder_share_holder", None, capped
+        )
+
+    @pytest.mark.asyncio
+    async def test_remaining_gap_smaller_than_window_ends_today(self, job, provider, last_sync):
+        """剩余缺口 < 窗口 → end = 水位 = today(不切分)."""
+        last = date(2026, 1, 20)
+        last_sync.get_last_sync_date = AsyncMock(return_value=last)
+        await job._sync_table(ShareholderTable.RIGHT_ISSUE, TODAY, ["600000.SH"])
+        assert provider.fetch_table.await_args.args[3] == int(TODAY.strftime("%Y%m%d"))
+        last_sync.set_last_sync_date.assert_awaited_once_with(
+            "shareholder_right_issue", None, TODAY
+        )
+
+    @pytest.mark.asyncio
+    async def test_next_night_continues_from_capped_watermark(self, job, provider, last_sync):
+        """下一轮从封顶后的水位继续,逐夜追平到 today."""
+        last_sync.get_last_sync_date = AsyncMock(side_effect=[date(2025, 1, 20), date(2026, 1, 20)])
+        await job._sync_table(ShareholderTable.HOLDER_NUM, TODAY, ["600000.SH"])
+        await job._sync_table(ShareholderTable.HOLDER_NUM, TODAY, ["600000.SH"])
+        ends = [call.args[3] for call in provider.fetch_table.await_args_list]
+        assert ends == [20260120, int(TODAY.strftime("%Y%m%d"))]
+
+    @pytest.mark.asyncio
+    async def test_failed_chunk_keeps_watermark_on_capped_run(
+        self, job, provider, last_sync, state
+    ):
+        """封顶轮次里只要有批次失败,水位不推进(仍守「全部成功才推进」)."""
+        last_sync.get_last_sync_date = AsyncMock(return_value=date(2025, 1, 20))
+        provider.fetch_table = AsyncMock(side_effect=RuntimeError("chunk boom"))
+        await job._maybe_sync_table(ShareholderTable.SHARE_HOLDER, TODAY, symbols=["600000.SH"])
+        last_sync.set_last_sync_date.assert_not_awaited()
+        state.mark_failed.assert_awaited_once()
+
+    def test_window_days_read_from_config(self, monkeypatch, state, last_sync, provider, store):
+        """[shareholder].nightly_max_backfill_days 生效(封顶天数从配置读)."""
+        from galaxy_core.application.scheduler.jobs import shareholder_sync_job as mod
+
+        monkeypatch.setattr(mod, "get_section", lambda *a, **k: {"nightly_max_backfill_days": 45})
+        job = ShareholderSyncJob(
+            state_manager=state,
+            provider=provider,
+            store=store,
+            last_sync_store=last_sync,
+        )
+        assert job._nightly_max_backfill_days == 45
+
+    def test_window_days_default_when_config_missing(
+        self, monkeypatch, state, last_sync, provider, store
+    ):
+        """配置缺键 → 缺省 365 天."""
+        from galaxy_core.application.scheduler.jobs import shareholder_sync_job as mod
+
+        monkeypatch.setattr(mod, "get_section", lambda *a, **k: {})
+        job = ShareholderSyncJob(
+            state_manager=state,
+            provider=provider,
+            store=store,
+            last_sync_store=last_sync,
+        )
+        assert job._nightly_max_backfill_days == 365
 
 
 class TestChunking:

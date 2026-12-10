@@ -148,6 +148,9 @@ security_type = "EXTRA_STOCK_A_SH_SZ"
 security_type = "EXTRA_STOCK_A_SH_SZ"
 # SDK QueryPara.req_*_len = 200(6 类一致);按 code 分批且严格串行(SDK 非线程安全)
 code_chunk_size = 200
+# 每晚封顶:水位落后(停机/长断档)时单轮增量最多补这么多天,水位只推到实际完成日,
+# 剩余缺口次日继续。不封顶则断档后一轮要拉 13 年,00:10 链必被拖死。
+nightly_max_backfill_days = 365
 
 [scheduler.shareholder]
 # 事件表重试收敛(shareholder-sync-plan §4.5 第 5 条):全局默认 3 次×60min 最坏

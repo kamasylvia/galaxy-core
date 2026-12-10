@@ -15,7 +15,10 @@
 白天 TGW 会话独占给 realtime_sub：主进程 00:10 链登录的会话在 14:00 spawn 前主动
 logout 释放，否则 realtime 登录触发 SDK ForceLogout 把主进程踢死（exit 0 静默死亡）。
 股东/配股 6 表（#24）在该链的第 7 位（refdata 之后、K 线之前）：按 code 200/批严格串行，
-水位 `last_sync_date(sync_type=shareholder_*, scope_key=NULL)` **只在全部批次成功后**推进到今天；
+水位 `last_sync_date(sync_type=shareholder_*, scope_key=NULL)` **只在全部批次成功后**推进；
+单轮有**每晚封顶** `[shareholder].nightly_max_backfill_days`（默认 365 天）：数据终点 =
+`min(today, 水位 + 窗口)`，水位只推到封顶后的实际完成日（不是 today），剩余缺口次日继续——
+不封顶则长断档后一轮要拉 13 年，00:10 链必被拖死；
 `[scheduler.shareholder]` 把重试收敛为 `max_retries=1` + `retry_delay_minutes=10`，
 且 API 超时（`APITimeoutError`）不重试（滞留 SDK 线程会写同一数据集状态）。
 

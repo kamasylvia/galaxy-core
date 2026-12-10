@@ -131,6 +131,7 @@ async def handle_shareholder_command_async(
                 logger.info(
                     f"[dry-run] {row['table']}: sync_type={row['sync_type']} "
                     f"过滤列={row['filter_column']} 区间={row['begin']}~{row['end']} "
+                    f"水位→{row.get('watermark_end', '?')} "
                     f"首次采集={row['first_sync']} {chunks}"
                 )
             logger.info("[dry-run] 未发请求、未写状态")

@@ -81,7 +81,9 @@ galaxy-core shareholder --table {all,share_holder,holder_num,equity_structure,pl
                         [--symbol 600000.SH] [--start YYYYMMDD] [--end YYYYMMDD]
                         [--lookback-days N] [--force] [--dry-run] [--allow-concurrent]
 ```
-- 不传 `--start`：与夜间调度同参数（读水位），写 `sync_state` 并推进水位
+- 不传 `--start`：与夜间调度同参数（读水位），写 `sync_state` 并推进水位；
+  **单轮有每晚封顶** `[shareholder].nightly_max_backfill_days`（默认 365 天）：
+  终点 = `min(today, 水位 + 窗口)`，水位只推到实际完成日，剩余缺口次日继续
 - 传 `--start`（**回填模式**）：显式区间，**不写 `sync_state`、不推进水位**（避免把日门控
   污染成「今天已同步」而让当晚链跑空）
 - `--dry-run`：只读水位并打印区间/批数，不发请求、不写状态（无需停调度器）

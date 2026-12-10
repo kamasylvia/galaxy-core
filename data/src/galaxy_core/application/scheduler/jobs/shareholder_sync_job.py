@@ -8,9 +8,13 @@
 窗口与水位(shareholder-sync-plan §4.2 + D-1 实测):
 - SDK ``begin_date/end_date`` 过滤的是「报告期/变动日/公告日/上市日」列,不是统一
   的公告日(见 ``ShareholderTableSpec.filter_column``),故每次按
-  ``[today+1-lookback_days, today(+forward_days)]`` 重扫一段时间窗,靠 UPSERT 幂等。
+  ``[last+1-lookback_days, 封顶终点(+forward_days)]`` 重扫一段时间窗,靠 UPSERT 幂等。
+- **每晚封顶**:数据终点 = ``min(today, 锚点 + [shareholder].nightly_max_backfill_days)``
+  (锚点 = 水位,首次采集 = ``DEFAULT_FIRST_SYNC_DATE``)。水位落后时一轮只补一个窗口,
+  剩余缺口次日继续——否则长断档后一轮要拉 13 年,把 00:10 链拖死。
 - 水位 ``last_sync_date(sync_type, scope_key=NULL)`` **只在全部批次成功后**推进到
-  ``today``(限售解禁的查询 end 前瞻 730 天,但水位绝不跟着飘到未来)。
+  **封顶后的实际完成日**(不是 ``today``);限售解禁的查询 end 前瞻 730 天,但水位
+  绝不跟着飘到未来。
 - 空结果:非首次 0 行属正常(窗口内无新公告)→ 推进水位;首次(水位为空)0 行
   视为故障(登录失效/口径错)→ 不推进并 raise。
 
@@ -19,6 +23,7 @@
 
 import logging
 import time
+from dataclasses import dataclass
 from datetime import date, timedelta
 from functools import partial
 from pathlib import Path
@@ -47,6 +52,28 @@ logger = logging.getLogger(__name__)
 
 # 重试耗尽时的 error_message(对齐 fundflow/reference 模式)
 _RETRIES_EXHAUSTED = "All retries exhausted"
+
+# 每晚封顶的默认窗口(天):约一年量级,单轮增量最多补这么久
+_DEFAULT_NIGHTLY_MAX_BACKFILL_DAYS = 365
+
+
+@dataclass(frozen=True)
+class SyncWindow:
+    """单表本轮同步的区间与水位终点(每晚封顶后).
+
+    - ``begin``:发给 SDK 的 begin(含 ``lookback_days`` 重扫)。
+    - ``query_end``:发给 SDK 的 end(= ``watermark_end + forward_days``);
+      限售解禁靠 ``forward_days`` 落「即将解禁」行。
+    - ``watermark_end``:全部批次成功后水位推到的日期。封顶后的实际完成日,
+      绝不超前于 ``today``(前瞻窗口不进水位)。
+    - ``last``:本轮开始前的水位;``None`` 表示首次采集。
+    """
+
+    begin: int
+    query_end: int
+    watermark_end: date
+    last: date | None
+
 
 # CLI --table 的 all / 别名 → 表枚举
 _TABLE_ALIASES: dict[str, ShareholderTable] = {
@@ -104,6 +131,10 @@ class ShareholderSyncJob(IncrementalSyncMixin):
         # 深 A 股为口径 → 默认 EXTRA_STOCK_A_SH_SZ,可配。
         self._security_type = cfg.get("security_type", "EXTRA_STOCK_A_SH_SZ")
         self._code_chunk_size = int(cfg.get("code_chunk_size", 200))
+        # 每晚封顶:水位落后时单轮最多补这么多天(下轮接着补)
+        self._nightly_max_backfill_days = max(
+            1, int(cfg.get("nightly_max_backfill_days", _DEFAULT_NIGHTLY_MAX_BACKFILL_DAYS))
+        )
         raw_cache = get_section("amazing_data").get("local_path", "./data/local_cache/")
         self._cache_dir = str(Path(raw_cache).resolve())
         if raw_cache.endswith("/"):
@@ -193,7 +224,7 @@ class ShareholderSyncJob(IncrementalSyncMixin):
     ) -> int:
         """执行层:取数 → 落库 → 推水位. 失败 raise(交 sync_with_retry)."""
         spec = SHAREHOLDER_TABLE_SPECS[table]
-        begin, end, last = await self._resolve_window(spec, today, lookback_days)
+        window = await self._resolve_window(spec, today, lookback_days)
         universe = symbols if symbols is not None else await self._universe()
         if not universe:
             raise EmptyResponseError(
@@ -201,17 +232,28 @@ class ShareholderSyncJob(IncrementalSyncMixin):
                 endpoint=spec.sdk_method,
             )
 
-        result = await self._run_chunks(spec, universe, begin, end, stop_on_error=True)
+        result = await self._run_chunks(
+            spec, universe, window.begin, window.query_end, stop_on_error=True
+        )
         if result.records == 0:
-            if last is None:
+            if window.last is None:
                 raise EmptyResponseError(
-                    f"{spec.sync_type} 首次采集 {begin}~{end} 全窗口 0 行"
+                    f"{spec.sync_type} 首次采集 {window.begin}~{window.query_end} 全窗口 0 行"
                     f"(登录失效或口径错),不推进水位",
                     endpoint=spec.sdk_method,
                 )
-            logger.info(f"{spec.sync_type} 窗口 {begin}~{end} 0 行(事件表正常态),推进水位")
-        # 全部批次成功才推进(失败已在 _run_chunks raise)
-        await self._last_sync_store.set_last_sync_date(spec.sync_type, None, today)
+            logger.info(
+                f"{spec.sync_type} 窗口 {window.begin}~{window.query_end} 0 行"
+                f"(事件表正常态),推进水位"
+            )
+        # 全部批次成功才推进(失败已在 _run_chunks raise);封顶时只推到实际完成日
+        await self._last_sync_store.set_last_sync_date(spec.sync_type, None, window.watermark_end)
+        if window.watermark_end < today:
+            logger.info(
+                f"{spec.sync_type} 水位推进到封顶终点 {window.watermark_end}"
+                f"(每晚最多补 {self._nightly_max_backfill_days} 天),"
+                f"到 {today} 的剩余缺口下轮继续"
+            )
         return result.records
 
     async def run_backfill(
@@ -296,16 +338,29 @@ class ShareholderSyncJob(IncrementalSyncMixin):
         spec: ShareholderTableSpec,
         today: date,
         lookback_days: int | None = None,
-    ) -> tuple[int, int, date | None]:
-        """解析 (begin, end, last) — last 为 None 表示首次采集."""
+    ) -> SyncWindow:
+        """解析本轮 SyncWindow(含每晚封顶)— ``last`` None 表示首次采集.
+
+        封顶:``watermark_end = min(today, anchor + nightly_max_backfill_days)``,
+        锚点 = 水位;首次采集锚 ``DEFAULT_FIRST_SYNC_DATE``(无水位也要封顶,否则
+        新库首轮就是 13 年)。``query_end`` 在其上加 ``forward_days``(限售解禁前瞻)。
+        """
         last = await self._last_sync_store.get_last_sync_date(spec.sync_type, None)
-        end = int((today + timedelta(days=spec.forward_days)).strftime("%Y%m%d"))
         if last is None:
-            return DEFAULT_FIRST_SYNC_DATE, end, None
-        lookback = spec.lookback_days if lookback_days is None else lookback_days
-        window_start = last + timedelta(days=1) - timedelta(days=lookback)
-        begin = max(DEFAULT_FIRST_SYNC_DATE, int(window_start.strftime("%Y%m%d")))
-        return begin, end, last
+            begin = DEFAULT_FIRST_SYNC_DATE
+            anchor = date(
+                DEFAULT_FIRST_SYNC_DATE // 10000,
+                DEFAULT_FIRST_SYNC_DATE // 100 % 100,
+                DEFAULT_FIRST_SYNC_DATE % 100,
+            )
+        else:
+            lookback = spec.lookback_days if lookback_days is None else lookback_days
+            window_start = last + timedelta(days=1) - timedelta(days=lookback)
+            begin = max(DEFAULT_FIRST_SYNC_DATE, int(window_start.strftime("%Y%m%d")))
+            anchor = last
+        watermark_end = min(today, anchor + timedelta(days=self._nightly_max_backfill_days))
+        query_end = int((watermark_end + timedelta(days=spec.forward_days)).strftime("%Y%m%d"))
+        return SyncWindow(begin=begin, query_end=query_end, watermark_end=watermark_end, last=last)
 
     async def plan(
         self,
@@ -318,15 +373,17 @@ class ShareholderSyncJob(IncrementalSyncMixin):
         plan: list[dict[str, Any]] = []
         for table in tables:
             spec = SHAREHOLDER_TABLE_SPECS[table]
-            begin, end, last = await self._resolve_window(spec, today, lookback_days)
+            window = await self._resolve_window(spec, today, lookback_days)
+            last = window.last
             codes = len(symbols) if symbols is not None else 0
             plan.append(
                 {
                     "table": spec.table.value,
                     "sync_type": spec.sync_type,
                     "filter_column": spec.filter_column,
-                    "begin": begin,
-                    "end": end,
+                    "begin": window.begin,
+                    "end": window.query_end,
+                    "watermark_end": int(window.watermark_end.strftime("%Y%m%d")),
                     "first_sync": last is None,
                     "codes": codes,
                     "chunks": (codes + self._code_chunk_size - 1) // self._code_chunk_size
