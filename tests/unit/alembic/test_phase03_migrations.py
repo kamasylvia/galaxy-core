@@ -148,9 +148,9 @@ class TestFixed7DayWindowRemoved:
 class TestAlembicSingleHead:
     """单 head 校验(防双 head)."""
 
-    def test_31_is_terminal_head(self):
+    def test_39_is_terminal_head(self):
         all_migrations = sorted(ALEMBIC_VERSIONS.glob("*.py"))
-        twenty_four_rev = "31_bs_minority_equity"
+        twenty_four_rev = "39_add_right_issue_table"
         pointing_to_24 = 0
         for m in all_migrations:
             src = m.read_text(encoding="utf-8")

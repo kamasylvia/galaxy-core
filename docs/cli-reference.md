@@ -75,6 +75,21 @@ galaxy-core fundflow --target {sector,longhu,block,margin,all}
 - `sector`：板块资金流（akshare，当日快照）；`longhu` 龙虎榜 / `block` 大宗 / `margin` 两融汇总+明细（AmazingData）
 - `--date`/`--force` 语义同 `index`
 
+## `shareholder` — 股东/配股数据
+```bash
+galaxy-core shareholder --table {all,share_holder,holder_num,equity_structure,pledge,restricted,right_issue}
+                        [--symbol 600000.SH] [--start YYYYMMDD] [--end YYYYMMDD]
+                        [--lookback-days N] [--force] [--dry-run] [--allow-concurrent]
+```
+- 不传 `--start`：与夜间调度同参数（读水位），写 `sync_state` 并推进水位
+- 传 `--start`（**回填模式**）：显式区间，**不写 `sync_state`、不推进水位**（避免把日门控
+  污染成「今天已同步」而让当晚链跑空）
+- `--dry-run`：只读水位并打印区间/批数，不发请求、不写状态（无需停调度器）
+- `--symbol`：单票验证/排障；省略 = 全市场 universe（`[shareholder].security_type`）
+- **代码护栏**：默认检测到 `data/logs/scheduler.pid` 存活的调度器就拒绝执行并提示
+  `systemctl --user stop galaxy-core.service`（AM 单会话互踢会让 scheduler 静默 exit 0）；
+  `--allow-concurrent` 才可绕过。回填/增量都必须停调度器。
+
 ## `scheduler` — 自动同步守护
 
 ```bash

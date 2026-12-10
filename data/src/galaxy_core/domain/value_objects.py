@@ -585,3 +585,113 @@ class MarginDetail:
     repayment_of_borrow_sec: float | None  # 融券偿还量
     sec_lending_balance_vol: float | None  # 融券余量
     margin_trade_balance: float | None  # 融资融券余额
+
+
+# =====================================================================
+# 股东 / 配股数据(6 表)枚举与值对象
+# =====================================================================
+
+
+class ShareholderTable(StrEnum):
+    """股东/配股 6 表 — 对应 InfoData 的 6 个 get_* 接口."""
+
+    SHARE_HOLDER = "share_holder"
+    HOLDER_NUM = "holder_num"
+    EQUITY_STRUCTURE = "equity_structure"
+    EQUITY_PLEDGE_FREEZE = "equity_pledge_freeze"
+    EQUITY_RESTRICTED = "equity_restricted"
+    RIGHT_ISSUE = "right_issue"
+
+
+@dataclass(frozen=True)
+class ShareholderTableSpec:
+    """单表接入元数据.
+
+    字段来源 = D-1..D-8 单票实测(2026-12-10,600000.SH/000001.SZ 等 20 只):
+    - ``filter_column``:SDK ``begin_date/end_date`` 实际过滤的列。实测与公告日
+      不一致(share_holder/holder_num 过滤 HOLDER_ENDDATE,equity_structure 过滤
+      CHANGE_DATE,restricted 过滤 LIST_DATE),故水位窗口按该列算重扫区间。
+    - ``lookback_days``:重扫回看天数。报告期过滤的三表取 180 天(年报披露截止
+      4/30,报告期末到公告最长 ~120 天,再留修正余量);公告日过滤的表取 30 天。
+    - ``forward_days``:查询 end 的前瞻天数。限售解禁的公告早于上市日,
+      ``end=today+730`` 才能落「即将解禁」行;水位仍只推进到 today。
+    """
+
+    table: ShareholderTable
+    sdk_method: str
+    sync_type: str
+    filter_column: str
+    lookback_days: int
+    forward_days: int = 0
+
+
+# D-1/D-2/D-3/D-4/D-5/D-6/D-8 实测结论固化处(改这里 = 改水位语义,需重新实测)
+SHAREHOLDER_TABLE_SPECS: dict[ShareholderTable, ShareholderTableSpec] = {
+    ShareholderTable.SHARE_HOLDER: ShareholderTableSpec(
+        table=ShareholderTable.SHARE_HOLDER,
+        sdk_method="get_share_holder",
+        sync_type="shareholder_share_holder",
+        filter_column="holder_enddate",
+        lookback_days=180,
+    ),
+    ShareholderTable.HOLDER_NUM: ShareholderTableSpec(
+        table=ShareholderTable.HOLDER_NUM,
+        sdk_method="get_holder_num",
+        sync_type="shareholder_holder_num",
+        filter_column="holder_enddate",
+        lookback_days=180,
+    ),
+    ShareholderTable.EQUITY_STRUCTURE: ShareholderTableSpec(
+        table=ShareholderTable.EQUITY_STRUCTURE,
+        sdk_method="get_equity_structure",
+        sync_type="shareholder_equity_structure",
+        filter_column="change_date",
+        lookback_days=180,
+    ),
+    ShareholderTable.EQUITY_PLEDGE_FREEZE: ShareholderTableSpec(
+        table=ShareholderTable.EQUITY_PLEDGE_FREEZE,
+        sdk_method="get_equity_pledge_freeze",
+        sync_type="shareholder_equity_pledge_freeze",
+        filter_column="ann_date",
+        lookback_days=30,
+    ),
+    ShareholderTable.EQUITY_RESTRICTED: ShareholderTableSpec(
+        table=ShareholderTable.EQUITY_RESTRICTED,
+        sdk_method="get_equity_restricted",
+        sync_type="shareholder_equity_restricted",
+        filter_column="list_date",
+        lookback_days=30,
+        forward_days=730,
+    ),
+    ShareholderTable.RIGHT_ISSUE: ShareholderTableSpec(
+        table=ShareholderTable.RIGHT_ISSUE,
+        sdk_method="get_right_issue",
+        sync_type="shareholder_right_issue",
+        filter_column="ann_date",
+        lookback_days=30,
+    ),
+}
+
+
+@dataclass
+class ShareholderRecord:
+    """股东/配股单行记录 — 动态字段容器(对齐 FinancialRecord.fields 约定).
+
+    ``symbol`` 为归一后的 MARKET_CODE(实测形如 600000.SH);
+    ``fields`` 为 API 其余列 snake_case 后的全量字段(含 NULL → None)。
+    """
+
+    symbol: str
+    fields: dict[str, Any]
+
+
+@dataclass
+class ShareholderSyncResult:
+    """单表同步结果(回填/日频共用)."""
+
+    table: ShareholderTable
+    begin: int = 0
+    end: int = 0
+    chunks: int = 0
+    records: int = 0
+    failed_chunks: list[int] = field(default_factory=list)

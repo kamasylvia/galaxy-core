@@ -140,3 +140,17 @@ index_security_type = "EXTRA_INDEX_A"
 # EXTRA_STOCK_A_SH_SZ = 上交所A股和深交所A股(AmazingData 文档 3.5.2.1)
 # margin_summary 全市场汇总无需 universe;akshare_sector_fund_flow 当日快照无需 universe
 security_type = "EXTRA_STOCK_A_SH_SZ"
+
+[shareholder]
+# 股东/配股 6 表(#24)的 universe 口径。
+# D-9 实测:EXTRA_STOCK_A 共 10327 只,其中北交所 4744 只(45%)且股东数据无北交所
+# 口径 → 用沪深 A 股子集(与 fundflow 一致),避免每天 24 批空请求 × 6 表。
+security_type = "EXTRA_STOCK_A_SH_SZ"
+# SDK QueryPara.req_*_len = 200(6 类一致);按 code 分批且严格串行(SDK 非线程安全)
+code_chunk_size = 200
+
+[scheduler.shareholder]
+# 事件表重试收敛(shareholder-sync-plan §4.5 第 5 条):全局默认 3 次×60min 最坏
+# 把 K 线段推后 3 小时(retry_handler 2026-08-20 修过的坑)→ 1 次 + 10 分钟。
+max_retries = 1
+retry_delay_minutes = 10

@@ -87,6 +87,8 @@ data/src/galaxy_core/
 │   │   ├── calendar_provider.py   # CalendarProviderPort
 │   │   ├── calendar_store.py      # CalendarStorePort
 │   │   ├── empty_cache_store.py   # EmptyCacheStorePort
+│   │   ├── shareholder_provider.py # ShareholderProviderPort（股东/配股 6 表）
+│   │   ├── shareholder_store.py   # ShareholderStorePort
 │   │   └── reference_provider.py  # ReferenceProviderPort
 │   └── symbol/                    # 标的验证和类型推断
 ├── services/                      # 应用服务层（通过端口接口注入依赖）
@@ -102,9 +104,11 @@ data/src/galaxy_core/
 │       └── adapters/              # Provider 适配器（SDK → async）
 │           ├── kline_provider_adapter.py
 │           ├── calendar_provider_adapter.py
+│           ├── shareholder_provider_adapter.py   # 股东/配股 6 接口(#24)
 │           └── reference_provider_adapter.py
 ├── application/
 │   ├── cli/commands.py            # CLI 命令（通过 DI 获取服务）
+│   ├── shareholder/(parser|command).py  # 股东/配股 手动同步 + 回填(#24)
 │   └── scheduler/                 # 自动同步调度器
 ├── database/
 │   ├── core/                      # 连接管理
@@ -123,6 +127,7 @@ data/src/galaxy_core/
 │       └── adapters/              # Store 适配器（DB → async）
 │           ├── kline_store_adapter.py
 │           ├── calendar_store_adapter.py
+│           ├── shareholder_store_adapter.py      # 股东/配股 6 表 UPSERT(#24)
 │           └── empty_cache_store_adapter.py
 └── shared_kernel/
     ├── enums/                     # 兼容性重导出（canonical 在 domain/value_objects.py）

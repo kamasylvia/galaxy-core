@@ -979,6 +979,164 @@ class AmazingDataClient:
                 message=f"获取分红配送数据失败: {e}", endpoint=endpoint, original_error=e
             ) from e
 
+    # ------------------------------------------------------------------
+    # 股东 / 配股 6 接口(#24):签名统一(code_list/local_path/is_local/kwargs),
+    # 返回形状两类 —— share_holder/holder_num/equity_structure/right_issue 为
+    # DataFrame;pledge/restricted 为 dict[str, DataFrame]。服务端增量靠是否
+    # 传 begin_date/end_date 决定(过滤列见 domain SHAREHOLDER_TABLE_SPECS)。
+    # ------------------------------------------------------------------
+    def _call_info_data(
+        self,
+        endpoint: str,
+        label: str,
+        code_list: list[str],
+        local_path: str,
+        is_local: bool,
+        begin_date: int | None,
+        end_date: int | None,
+    ) -> object:
+        """股东/配股接口统一调用(kwargs 组装 + 异常映射)."""
+        self.ensure_logged_in()
+        try:
+            kwargs: dict[str, object] = {
+                "code_list": code_list,
+                "local_path": local_path,
+                "is_local": is_local,
+            }
+            if begin_date is not None:
+                kwargs["begin_date"] = begin_date
+            if end_date is not None:
+                kwargs["end_date"] = end_date
+            return getattr(self._info_data, endpoint)(**kwargs)
+        except ConnectionError as e:
+            raise APIConnectionError(endpoint=endpoint, reason=str(e)) from e
+        except TimeoutError as e:
+            raise APITimeoutError(endpoint=endpoint, timeout_duration=30.0) from e
+        except Exception as e:
+            raise SDKError(
+                message=f"获取{label}失败: {e}", endpoint=endpoint, original_error=e
+            ) from e
+
+    def get_share_holder(
+        self,
+        code_list: list[str],
+        local_path: str,
+        is_local: bool = True,
+        begin_date: int | None = None,
+        end_date: int | None = None,
+    ) -> pd.DataFrame:
+        """获取十大股东数据(get_share_holder,返回 DataFrame)."""
+        data = self._call_info_data(
+            "get_share_holder",
+            "十大股东数据",
+            code_list,
+            local_path,
+            is_local,
+            begin_date,
+            end_date,
+        )
+        return data if isinstance(data, pd.DataFrame) else pd.DataFrame()
+
+    def get_holder_num(
+        self,
+        code_list: list[str],
+        local_path: str,
+        is_local: bool = True,
+        begin_date: int | None = None,
+        end_date: int | None = None,
+    ) -> pd.DataFrame:
+        """获取股东户数(get_holder_num,返回 DataFrame)."""
+        data = self._call_info_data(
+            "get_holder_num",
+            "股东户数数据",
+            code_list,
+            local_path,
+            is_local,
+            begin_date,
+            end_date,
+        )
+        return data if isinstance(data, pd.DataFrame) else pd.DataFrame()
+
+    def get_equity_structure(
+        self,
+        code_list: list[str],
+        local_path: str,
+        is_local: bool = True,
+        begin_date: int | None = None,
+        end_date: int | None = None,
+    ) -> pd.DataFrame:
+        """获取股本结构(get_equity_structure,返回 DataFrame,54 列)."""
+        data = self._call_info_data(
+            "get_equity_structure",
+            "股本结构数据",
+            code_list,
+            local_path,
+            is_local,
+            begin_date,
+            end_date,
+        )
+        return data if isinstance(data, pd.DataFrame) else pd.DataFrame()
+
+    def get_equity_pledge_freeze(
+        self,
+        code_list: list[str],
+        local_path: str,
+        is_local: bool = True,
+        begin_date: int | None = None,
+        end_date: int | None = None,
+    ) -> dict[str, pd.DataFrame]:
+        """获取股权质押/冻结(get_equity_pledge_freeze,返回 dict[str, DataFrame])."""
+        data = self._call_info_data(
+            "get_equity_pledge_freeze",
+            "股权质押、冻结信息数据",
+            code_list,
+            local_path,
+            is_local,
+            begin_date,
+            end_date,
+        )
+        return data if isinstance(data, dict) else {}
+
+    def get_equity_restricted(
+        self,
+        code_list: list[str],
+        local_path: str,
+        is_local: bool = True,
+        begin_date: int | None = None,
+        end_date: int | None = None,
+    ) -> dict[str, pd.DataFrame]:
+        """获取限售解禁(get_equity_restricted,返回 dict[str, DataFrame])."""
+        data = self._call_info_data(
+            "get_equity_restricted",
+            "限售股解禁数据",
+            code_list,
+            local_path,
+            is_local,
+            begin_date,
+            end_date,
+        )
+        return data if isinstance(data, dict) else {}
+
+    def get_right_issue(
+        self,
+        code_list: list[str],
+        local_path: str,
+        is_local: bool = True,
+        begin_date: int | None = None,
+        end_date: int | None = None,
+    ) -> pd.DataFrame:
+        """获取配股数据(get_right_issue,返回 DataFrame,30 列)."""
+        data = self._call_info_data(
+            "get_right_issue",
+            "配股数据",
+            code_list,
+            local_path,
+            is_local,
+            begin_date,
+            end_date,
+        )
+        return data if isinstance(data, pd.DataFrame) else pd.DataFrame()
+
     def get_stock_basic(
         self,
         code_list: list[str],

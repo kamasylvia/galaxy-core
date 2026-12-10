@@ -16,6 +16,8 @@ from galaxy_core.domain.ports.industry_index_store import IndustryIndexStorePort
 from galaxy_core.domain.ports.kline_provider import KlineProviderPort
 from galaxy_core.domain.ports.kline_store import KlineStorePort
 from galaxy_core.domain.ports.reference_provider import ReferenceProviderPort
+from galaxy_core.domain.ports.shareholder_provider import ShareholderProviderPort
+from galaxy_core.domain.ports.shareholder_store import ShareholderStorePort
 
 __all__ = [
     "CalendarProviderPort",
@@ -30,4 +32,6 @@ __all__ = [
     "KlineProviderPort",
     "KlineStorePort",
     "ReferenceProviderPort",
+    "ShareholderProviderPort",
+    "ShareholderStorePort",
 ]

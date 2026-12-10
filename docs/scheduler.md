@@ -6,7 +6,7 @@
 
 | 时刻（北京） | 动作 |
 |---|---|
-| **00:10** | 全量链：非 K 线（行业/基金流/财务/refdata）→ 日线+长周期 T+1 → 分钟定稿覆盖（`is_final` 翻正）→ 残留追扫（往回 8 天）→ retention（分钟线 22 天滚动删） |
+| **00:10** | 全量链：非 K 线（行业/基金流/财务/refdata/**股东配股 6 表**）→ 日线+长周期 T+1 → 分钟定稿覆盖（`is_final` 翻正）→ 残留追扫（往回 8 天）→ retention（分钟线 22 天滚动删） |
 | **14:00-15:10** | realtime_sub 实时订阅窗口（ETF，min1/min5，`is_final=false` 实时行） |
 | **11:50** / **00:05** | refresh timer：重启主服务换新 TGW 会话（SDK 长会话 3-4 天后 query 类接口静默返空，timer 保证会话 <24h）/ 午夜日志轮转断流兜底 |
 | 12/20-12/31 的 00:00 | 交易日历同步下一年；平时 00:00 只做当前年完整性校验 |
@@ -14,6 +14,10 @@
 
 白天 TGW 会话独占给 realtime_sub：主进程 00:10 链登录的会话在 14:00 spawn 前主动
 logout 释放，否则 realtime 登录触发 SDK ForceLogout 把主进程踢死（exit 0 静默死亡）。
+股东/配股 6 表（#24）在该链的第 7 位（refdata 之后、K 线之前）：按 code 200/批严格串行，
+水位 `last_sync_date(sync_type=shareholder_*, scope_key=NULL)` **只在全部批次成功后**推进到今天；
+`[scheduler.shareholder]` 把重试收敛为 `max_retries=1` + `retry_delay_minutes=10`，
+且 API 超时（`APITimeoutError`）不重试（滞留 SDK 线程会写同一数据集状态）。
 
 分钟线双写语义：盘中 realtime 写 `is_final=false` 实时行 → 次日 00:10 用
 `query_kline` 同窗覆盖为 `is_final=true` 定稿行 → 残留追扫处理 T+2 才发布的场景。

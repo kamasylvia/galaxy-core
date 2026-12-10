@@ -36,6 +36,10 @@ def _make_mock_container():
     fundflow = MagicMock()
     fundflow.run_daily = AsyncMock()
     container.fundflow_job.return_value = fundflow
+    # #24 股东/配股 6 表(async run_daily,0:10 链第 7 位)
+    shareholder = MagicMock()
+    shareholder.run_daily = AsyncMock()
+    container.shareholder_job.return_value = shareholder
     return container
 
 
@@ -270,6 +274,7 @@ class TestPostSyncCleanup:
         scheduler._industry_index_job.run_daily = await _rec("industry_daily")
         scheduler._exchange_index_job.run_daily = await _rec("exchange_daily")
         scheduler._fundflow_job.run_daily = await _rec("fundflow")
+        scheduler._shareholder_job.run_daily = await _rec("shareholder")
         scheduler._financial_job.run = await _rec("financial")
         scheduler._refdata_job.run_stock_basic = await _rec("stock_basic")
         scheduler._refdata_job.run_backward_factor = await _rec("backward_factor")
@@ -285,6 +290,11 @@ class TestPostSyncCleanup:
         assert order.index("fundflow") < order.index("kline.run_day")
         assert order.index("kline.run_day") < order.index("kline.run_minute")
         assert order.index("kline.run_minute") < order.index("cleanup")
+        # #24:股东/配股排 refdata 之后(stock_basic 让 universe DB fallback 用当日名单)、
+        # K 线之前,且只跑一次
+        assert order.index("stock_basic") < order.index("shareholder")
+        assert order.index("shareholder") < order.index("kline.run_day")
+        assert order.count("shareholder") == 1
 
 class TestSleepDuration:
     """Tests for sleep duration calculation."""
