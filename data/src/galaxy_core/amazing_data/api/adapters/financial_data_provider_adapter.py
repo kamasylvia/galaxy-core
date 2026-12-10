@@ -5,9 +5,9 @@ import logging
 from pathlib import Path
 
 import pandas as pd
-
 from galaxy_core.amazing_data.api.client import AmazingDataClient
 from galaxy_core.domain.value_objects import FinancialDataType, FinancialRecord
+from galaxy_core.shared_kernel.exceptions.api import APITimeoutError
 from galaxy_core.shared_kernel.utils.config_loader import get_section
 
 logger = logging.getLogger(__name__)
@@ -46,10 +46,30 @@ class InfoDataProviderAdapter:
 
     def __init__(self, client: AmazingDataClient) -> None:
         self._client = client
+        # SDK 阻塞型调用的 asyncio.wait_for 超时上限。防止 to_thread 包装的
+        # SDK 调用在 AM 端挂起(hrtimer sleep)时无限阻塞事件循环
+        # (AGENTS.md 2026-07-11 修复 3:所有 to_thread 必须包 wait_for;
+        #  本 adapter 6 方法原漏,#22)。
+        self._api_timeout = get_section("amazing_data").get("api_timeout_seconds", 600)
 
     # ------------------------------------------------------------------
     # 内部工具方法
     # ------------------------------------------------------------------
+
+    async def _call_sdk(self, method_name: str, **kwargs: object) -> object:
+        """阻塞型 SDK 调用统一入口:to_thread + wait_for 超时(#22).
+
+        Raises:
+            APITimeoutError: SDK 调用超过 [amazing_data].api_timeout_seconds
+        """
+        method = getattr(self._client, method_name)
+        try:
+            return await asyncio.wait_for(
+                asyncio.to_thread(method, **kwargs),
+                timeout=self._api_timeout,
+            )
+        except TimeoutError as e:
+            raise APITimeoutError(endpoint=method_name, timeout_duration=self._api_timeout) from e
 
     def _get_local_path(self) -> str:
         """从配置获取本地缓存路径."""
@@ -117,7 +137,7 @@ class InfoDataProviderAdapter:
             if pd.isna(result):
                 return None
             return result
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             return None
 
     def _extract_metadata(self, record: dict[str, object]) -> dict[str, str | None]:
@@ -245,8 +265,8 @@ class InfoDataProviderAdapter:
     ) -> list[FinancialRecord]:
         """获取资产负债表."""
         local_path = self._get_local_path()
-        data: dict[str, pd.DataFrame] = await asyncio.to_thread(
-            self._client.get_balance_sheet,
+        data: dict[str, pd.DataFrame] = await self._call_sdk(
+            "get_balance_sheet",
             code_list=symbols,
             local_path=local_path,
             begin_date=int(begin_date),
@@ -264,8 +284,8 @@ class InfoDataProviderAdapter:
     ) -> list[FinancialRecord]:
         """获取现金流量表."""
         local_path = self._get_local_path()
-        data: dict[str, pd.DataFrame] = await asyncio.to_thread(
-            self._client.get_cash_flow,
+        data: dict[str, pd.DataFrame] = await self._call_sdk(
+            "get_cash_flow",
             code_list=symbols,
             local_path=local_path,
             begin_date=int(begin_date),
@@ -283,8 +303,8 @@ class InfoDataProviderAdapter:
     ) -> list[FinancialRecord]:
         """获取利润表."""
         local_path = self._get_local_path()
-        data: dict[str, pd.DataFrame] = await asyncio.to_thread(
-            self._client.get_income_statement,
+        data: dict[str, pd.DataFrame] = await self._call_sdk(
+            "get_income_statement",
             code_list=symbols,
             local_path=local_path,
             begin_date=int(begin_date),
@@ -302,8 +322,8 @@ class InfoDataProviderAdapter:
     ) -> list[FinancialRecord]:
         """获取业绩快报."""
         local_path = self._get_local_path()
-        data = await asyncio.to_thread(
-            self._client.get_profit_express,
+        data = await self._call_sdk(
+            "get_profit_express",
             code_list=symbols,
             local_path=local_path,
             begin_date=int(begin_date),
@@ -322,8 +342,8 @@ class InfoDataProviderAdapter:
     ) -> list[FinancialRecord]:
         """获取业绩预告."""
         local_path = self._get_local_path()
-        data = await asyncio.to_thread(
-            self._client.get_profit_notice,
+        data = await self._call_sdk(
+            "get_profit_notice",
             code_list=symbols,
             local_path=local_path,
             begin_date=int(begin_date),
@@ -342,8 +362,8 @@ class InfoDataProviderAdapter:
     ) -> list[FinancialRecord]:
         """获取分红配送."""
         local_path = self._get_local_path()
-        data = await asyncio.to_thread(
-            self._client.get_dividend,
+        data = await self._call_sdk(
+            "get_dividend",
             code_list=symbols,
             local_path=local_path,
             begin_date=int(begin_date),
