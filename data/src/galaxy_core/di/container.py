@@ -25,6 +25,9 @@ from galaxy_core.amazing_data.api.adapters.reference_provider_adapter import (
 from galaxy_core.amazing_data.api.adapters.fund_flow_provider_adapter import (
     FundFlowProviderAdapter,
 )
+from galaxy_core.amazing_data.api.adapters.shareholder_provider_adapter import (
+    ShareholderProviderAdapter,
+)
 from galaxy_core.amazing_data.api.client import AmazingDataClient
 from galaxy_core.amazing_data.api.lazy_client import LazyAmazingDataClient
 from galaxy_core.application.scheduler.jobs.exchange_index_sync_job import (
@@ -35,6 +38,9 @@ from galaxy_core.application.scheduler.jobs.industry_index_sync_job import (
 )
 from galaxy_core.application.scheduler.jobs.fundflow_sync_job import (
     FundFlowSyncJob,
+)
+from galaxy_core.application.scheduler.jobs.shareholder_sync_job import (
+    ShareholderSyncJob,
 )
 from galaxy_core.database.core.async_connection import AsyncDatabaseManager
 from galaxy_core.database.services.adapters.calendar_store_adapter import CalendarStoreAdapter
@@ -54,6 +60,9 @@ from galaxy_core.database.services.adapters.akshare_store_adapter import (
 )
 from galaxy_core.database.services.adapters.fund_flow_store_adapter import (
     FundFlowStoreAdapter,
+)
+from galaxy_core.database.services.adapters.shareholder_store_adapter import (
+    ShareholderStoreAdapter,
 )
 
 # Database service imports
@@ -242,7 +251,9 @@ class Container(containers.DeclarativeContainer):
     # === Scheduler Jobs（Singleton，延迟注入 sync_state_manager）===
     @staticmethod
     def _create_exchange_index_job(
-        sync_state_manager, exchange_index_provider, exchange_index_store,
+        sync_state_manager,
+        exchange_index_provider,
+        exchange_index_store,
         last_sync_date_store,
     ) -> Any:
         """延迟创建 ExchangeIndexSyncJob，注入 sync_state_manager + last_sync_date_store(Phase 03)."""
@@ -263,8 +274,11 @@ class Container(containers.DeclarativeContainer):
 
     @staticmethod
     def _create_industry_index_job(
-        sync_state_manager, industry_index_provider, industry_index_store,
-        last_sync_date_store, calendar_store,
+        sync_state_manager,
+        industry_index_provider,
+        industry_index_store,
+        last_sync_date_store,
+        calendar_store,
     ) -> Any:
         """延迟创建 IndustryIndexSyncJob，注入 sync_state_manager + last_sync_date_store(Phase 03)
         + calendar_store(2026-09-11,industry_daily 覆盖率熔断)."""
@@ -325,6 +339,46 @@ class Container(containers.DeclarativeContainer):
         reference_provider=reference_provider,
         db_manager=db_manager,
         calendar_store=calendar_store,
+    )
+
+    # === 股东/配股 6 表(#24):provider + store + job ===
+    shareholder_provider = providers.Singleton(
+        ShareholderProviderAdapter,
+        client=amazing_data_client,
+    )
+
+    shareholder_store = providers.Singleton(
+        ShareholderStoreAdapter,
+        db_manager=db_manager,
+    )
+
+    @staticmethod
+    def _create_shareholder_job(
+        sync_state_manager,
+        provider,
+        store,
+        last_sync_date_store,
+        reference_provider,
+        db_manager,
+    ) -> Any:
+        """延迟创建 ShareholderSyncJob(6 表共用一条 provider/store 通道)."""
+        return ShareholderSyncJob(
+            state_manager=sync_state_manager,
+            provider=provider,
+            store=store,
+            last_sync_store=last_sync_date_store,
+            reference_provider=reference_provider,
+            db_manager=db_manager,
+        )
+
+    shareholder_job = providers.Singleton(
+        _create_shareholder_job,
+        sync_state_manager=sync_state_manager,
+        provider=shareholder_provider,
+        store=shareholder_store,
+        last_sync_date_store=last_sync_date_store,
+        reference_provider=reference_provider,
+        db_manager=db_manager,
     )
 
 

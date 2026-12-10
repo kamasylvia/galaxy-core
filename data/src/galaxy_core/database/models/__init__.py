@@ -51,6 +51,14 @@ from galaxy_core.database.models.kline import (
     KlineYear,
 )
 from galaxy_core.database.models.last_sync_date import LastSyncDate
+from galaxy_core.database.models.shareholder_data import (
+    EquityPledgeFreeze,
+    EquityRestricted,
+    EquityStructure,
+    HolderNum,
+    RightIssue,
+    ShareHolder,
+)
 from galaxy_core.database.models.stock_basic import StockBasic
 from galaxy_core.database.models.sync_state import SyncState
 from galaxy_core.database.models.trading_calendar import TradingCalendar
@@ -104,4 +112,11 @@ __all__ = [
     "BlockTrading",
     "MarginSummaryDaily",
     "MarginDetailDaily",
+    # 股东/配股 6 表(#24)
+    "ShareHolder",
+    "HolderNum",
+    "EquityStructure",
+    "EquityPledgeFreeze",
+    "EquityRestricted",
+    "RightIssue",
 ]

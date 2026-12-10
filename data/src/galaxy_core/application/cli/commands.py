@@ -24,6 +24,10 @@ from galaxy_core.application.index.command import handle_index_command_async
 from galaxy_core.application.index.parser import create_index_parser
 from galaxy_core.application.kline.command import handle_kline_command_async
 from galaxy_core.application.kline.parser import create_kline_parser
+from galaxy_core.application.shareholder.command import (
+    handle_shareholder_command_async,
+)
+from galaxy_core.application.shareholder.parser import create_shareholder_parser
 from galaxy_core.database.core.async_connection import AsyncDatabaseManager
 from galaxy_core.database.core.timescale import create_kline_hypertables
 from galaxy_core.di.container import create_container
@@ -153,6 +157,7 @@ async def async_main() -> int:
     create_financial_parser(subparsers)
     create_index_parser(subparsers)
     create_fundflow_parser(subparsers)
+    create_shareholder_parser(subparsers)
 
     # scheduler 命令解析器
     scheduler_parser = subparsers.add_parser(
@@ -228,6 +233,13 @@ async def async_main() -> int:
         return await handle_fundflow_command_async(
             args,
             fundflow_job=container.fundflow_job(),
+        )
+    elif args.command == "shareholder":
+        # 从 DI 容器获取股东/配股同步 job(#24:6 表手动同步 + 全量回填)
+        container = create_container()
+        return await handle_shareholder_command_async(
+            args,
+            shareholder_job=container.shareholder_job(),
         )
     elif args.command == "scheduler":
         from galaxy_core.application.scheduler.scheduler import run_scheduler

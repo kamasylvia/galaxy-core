@@ -172,8 +172,8 @@ class TestAlembicHeadsSingle:
         # 唯一性
         assert len(revisions) == len(set(revisions)), f"duplicate revisions: {revisions}"
 
-    def test_31_is_terminal_head(self):
-        """31_bs_minority_equity 是终端 head.
+    def test_39_is_terminal_head(self):
+        """39_add_right_issue_table 是终端 head(2026-12-10 #24:34..39 股东/配股 6 表).
 
         2026-08-26:24 不再是 head(被 25 指向)。25 = nocodb 回迁 baseline(结构由回拷建立)。
         2026-07-17:22 不再是 head(被 23 指向)。23 不再是 head(被 24 指向)。
@@ -181,7 +181,7 @@ class TestAlembicHeadsSingle:
 2026-10-22:29 不再是 head(被 30 指向)。30 = balance_sheet 补总量列(galaxy-web W2)
         """
         all_migrations = sorted(ALEMBIC_VERSIONS.glob("*.py"))
-        twenty_four_rev = "31_bs_minority_equity"
+        twenty_four_rev = "39_add_right_issue_table"
         pointing_to_24 = 0
         for m in all_migrations:
             src = m.read_text(encoding="utf-8")

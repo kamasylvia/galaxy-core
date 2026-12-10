@@ -54,6 +54,12 @@ TABLE_NAMES: dict[str, str] = {
     "profit_express": "profit_express",
     "profit_notice": "profit_notice",
     "dividend": "dividend",
+    "share_holder": "share_holder",
+    "holder_num": "holder_num",
+    "equity_structure": "equity_structure",
+    "equity_pledge_freeze": "equity_pledge_freeze",
+    "equity_restricted": "equity_restricted",
+    "right_issue": "right_issue",
     "last_sync_date": "last_sync_date",
     "sync_state": "sync_state",
     "enum_reference": "enum_reference",
@@ -95,16 +101,28 @@ def market_code_from_stored(stored: str | None) -> str | None:
 
 
 def _coerce_date_value(v):
-    """str/int/float/datetime → date;无法解析原样返回(交 DB 报错暴露)。"""
+    """str/int/float/datetime → date;无法解析原样返回(交 DB 报错暴露).
+
+    除 8 位(``YYYYMMDD`` / ``YYYY-MM-DD``)外,源数据里还有低精度写法——
+    ``equity_pledge_freeze.begin_date`` 实测出现 ``'201601'`` 与 ``'2008'``
+    (质押起始日只给到月/年)。按「期初」补齐(``YYYYMM01`` / ``YYYY0101``,
+    与 ``time_parser.convert_date_string_to_int`` 同约定),保留可比较的日期语义,
+    不把年份/月份丢掉。
+    """
     if isinstance(v, _datetime):
         return v.astimezone(CST).date() if v.tzinfo is not None else v.date()
     if isinstance(v, (int, float)) and not isinstance(v, bool):
         v = str(int(v))
     s = str(v).strip()
     compact = s.replace("-", "")[:8]
-    if len(compact) == 8 and compact.isdigit():
+    if compact.isdigit():
         try:
-            return _date(int(compact[:4]), int(compact[4:6]), int(compact[6:8]))
+            if len(compact) == 8:
+                return _date(int(compact[:4]), int(compact[4:6]), int(compact[6:8]))
+            if len(compact) == 6:  # YYYYMM → 当月 1 日
+                return _date(int(compact[:4]), int(compact[4:6]), 1)
+            if len(compact) == 4:  # YYYY → 当年 1 月 1 日
+                return _date(int(compact), 1, 1)
         except ValueError:
             pass
     return v

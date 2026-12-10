@@ -1,6 +1,6 @@
 # 数据字典（galaxy 库）
 
-> 35 张业务表 + 系统表。全部英文表名（migration 28 回迁），hypertable 按周期/日期分区。
+> 41 张业务表 + 系统表。全部英文表名（migration 28 回迁），hypertable 按周期/日期分区。
 
 ## 表清单
 
@@ -39,6 +39,17 @@ OHLCV 为 `Numeric`，`volume` 为 `BigInteger`。
 | `margin_summary_daily` | 两融汇总（市场级） | AmazingData |
 | `margin_detail_daily` | 两融明细（per-symbol） | AmazingData |
 | `akshare_sector_fund_flow_daily` | 板块资金流（当日快照） | akshare |
+
+**股东 / 配股**（#24，2026-12-10；SDK 窗口过滤列见 `domain/value_objects.py::SHAREHOLDER_TABLE_SPECS`）：
+
+| 表 | 内容 | 冲突键 |
+|---|---|---|
+| `share_holder` | 十大股东（季度报告期） | symbol + holder_enddate + holder_name + holder_type |
+| `holder_num` | 股东户数 | symbol + holder_enddate |
+| `equity_structure` | 股本结构（54 列全量） | symbol + change_date |
+| `equity_pledge_freeze` | 股权质押/冻结 | `row_hash`（自然键不唯一且含 NULL） |
+| `equity_restricted` | 限售解禁（`list_date` 可为未来日，查询前瞻 730 天） | `row_hash`（同上） |
+| `right_issue` | 配股（30 列全量） | symbol + rightsissue_year + ann_date |
 
 **指数**：
 

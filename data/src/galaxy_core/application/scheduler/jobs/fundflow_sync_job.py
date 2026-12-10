@@ -109,9 +109,7 @@ class FundFlowSyncJob(IncrementalSyncMixin):
         # 取全沪深 A 股,供 long_hu_bang/block_trading/margin_detail 单 code 循环。
         # DI 注入(2026-06-25 修复:原漏注导致 per-symbol 三表永远 0 条)。
         self._reference_provider = reference_provider
-        self._security_type = get_section("fundflow").get(
-            "security_type", "EXTRA_STOCK_A_SH_SZ"
-        )
+        self._security_type = get_section("fundflow").get("security_type", "EXTRA_STOCK_A_SH_SZ")
         raw_cache = get_section("amazing_data").get("local_path", "./data/local_cache/")
         self._cache_dir = str(Path(raw_cache).resolve())
         if raw_cache.endswith("/"):
@@ -156,9 +154,7 @@ class FundFlowSyncJob(IncrementalSyncMixin):
     # ------------------------------------------------------------------
     # 编排层 _maybe_sync_<X>(门控 + mark + sync_with_retry)
     # ------------------------------------------------------------------
-    async def _maybe_sync_sector(
-        self, today: date, *, force: bool = False
-    ) -> None:
+    async def _maybe_sync_sector(self, today: date, *, force: bool = False) -> None:
         """编排层:板块资金流(akshare). is_synced 门控 + 重试."""
         period_id = today.strftime("%Y%m%d")
         sync_type = _SYNC_SECTOR_FUND_FLOW
@@ -167,16 +163,18 @@ class FundFlowSyncJob(IncrementalSyncMixin):
             return
         await self._state.mark_running(sync_type, period_id)
         success = await sync_with_retry(
-            self._sync_sector_fund_flow, f"{sync_type} {period_id}", today, period_id
+            self._sync_sector_fund_flow,
+            f"{sync_type} {period_id}",
+            today,
+            period_id,
+            sync_type=sync_type,
         )
         if success:
             await self._state.mark_success(sync_type, period_id)
         else:
             await self._state.mark_failed(sync_type, period_id, _RETRIES_EXHAUSTED)
 
-    async def _maybe_sync_long_hu_bang(
-        self, today: date, *, force: bool = False
-    ) -> None:
+    async def _maybe_sync_long_hu_bang(self, today: date, *, force: bool = False) -> None:
         """编排层:龙虎榜. is_synced 门控 + 重试."""
         period_id = today.strftime("%Y%m%d")
         sync_type = _SYNC_LONG_HU_BANG
@@ -185,16 +183,18 @@ class FundFlowSyncJob(IncrementalSyncMixin):
             return
         await self._state.mark_running(sync_type, period_id)
         success = await sync_with_retry(
-            self._sync_long_hu_bang, f"{sync_type} {period_id}", today, period_id
+            self._sync_long_hu_bang,
+            f"{sync_type} {period_id}",
+            today,
+            period_id,
+            sync_type=sync_type,
         )
         if success:
             await self._state.mark_success(sync_type, period_id)
         else:
             await self._state.mark_failed(sync_type, period_id, _RETRIES_EXHAUSTED)
 
-    async def _maybe_sync_block_trading(
-        self, today: date, *, force: bool = False
-    ) -> None:
+    async def _maybe_sync_block_trading(self, today: date, *, force: bool = False) -> None:
         """编排层:大宗交易. is_synced 门控 + 重试."""
         period_id = today.strftime("%Y%m%d")
         sync_type = _SYNC_BLOCK_TRADING
@@ -203,16 +203,18 @@ class FundFlowSyncJob(IncrementalSyncMixin):
             return
         await self._state.mark_running(sync_type, period_id)
         success = await sync_with_retry(
-            self._sync_block_trading, f"{sync_type} {period_id}", today, period_id
+            self._sync_block_trading,
+            f"{sync_type} {period_id}",
+            today,
+            period_id,
+            sync_type=sync_type,
         )
         if success:
             await self._state.mark_success(sync_type, period_id)
         else:
             await self._state.mark_failed(sync_type, period_id, _RETRIES_EXHAUSTED)
 
-    async def _maybe_sync_margin_summary(
-        self, today: date, *, force: bool = False
-    ) -> None:
+    async def _maybe_sync_margin_summary(self, today: date, *, force: bool = False) -> None:
         """编排层:两融汇总(全局). is_synced 门控 + 重试."""
         period_id = today.strftime("%Y%m%d")
         sync_type = _SYNC_MARGIN_SUMMARY
@@ -221,16 +223,18 @@ class FundFlowSyncJob(IncrementalSyncMixin):
             return
         await self._state.mark_running(sync_type, period_id)
         success = await sync_with_retry(
-            self._sync_margin_summary, f"{sync_type} {period_id}", today, period_id
+            self._sync_margin_summary,
+            f"{sync_type} {period_id}",
+            today,
+            period_id,
+            sync_type=sync_type,
         )
         if success:
             await self._state.mark_success(sync_type, period_id)
         else:
             await self._state.mark_failed(sync_type, period_id, _RETRIES_EXHAUSTED)
 
-    async def _maybe_sync_margin_detail(
-        self, today: date, *, force: bool = False
-    ) -> None:
+    async def _maybe_sync_margin_detail(self, today: date, *, force: bool = False) -> None:
         """编排层:两融明细(per-symbol). is_synced 门控 + 重试."""
         period_id = today.strftime("%Y%m%d")
         sync_type = _SYNC_MARGIN_DETAIL
@@ -239,7 +243,11 @@ class FundFlowSyncJob(IncrementalSyncMixin):
             return
         await self._state.mark_running(sync_type, period_id)
         success = await sync_with_retry(
-            self._sync_margin_detail, f"{sync_type} {period_id}", today, period_id
+            self._sync_margin_detail,
+            f"{sync_type} {period_id}",
+            today,
+            period_id,
+            sync_type=sync_type,
         )
         if success:
             await self._state.mark_success(sync_type, period_id)
@@ -266,9 +274,7 @@ class FundFlowSyncJob(IncrementalSyncMixin):
         saved = await self._akshare_store.save_sector_fund_flow(records)
         # Phase 03 D-22:有记录才推进 last_sync_date(空响应不推进)
         if records:
-            await self._last_sync_store.set_last_sync_date(
-                _SYNC_SECTOR_FUND_FLOW, None, today
-            )
+            await self._last_sync_store.set_last_sync_date(_SYNC_SECTOR_FUND_FLOW, None, today)
         logger.info(f"{sync_type} 同步完成: {saved} 条板块资金流记录")
 
     async def _sync_long_hu_bang(self, today: date, period_id: str) -> None:
@@ -286,9 +292,7 @@ class FundFlowSyncJob(IncrementalSyncMixin):
             sync_type, universe, today, "get_long_hu_bang", is_dict_return=False
         )
         saved = await self._amazing_store.save_long_hu_bang(records)
-        await self._advance_last_sync_dates(
-            sync_type, records, date_attr="trade_date"
-        )
+        await self._advance_last_sync_dates(sync_type, records, date_attr="trade_date")
         logger.info(f"{sync_type} 同步完成: {saved} 条龙虎榜记录")
 
     async def _sync_block_trading(self, today: date, period_id: str) -> None:
@@ -303,9 +307,7 @@ class FundFlowSyncJob(IncrementalSyncMixin):
             sync_type, universe, today, "get_block_trading", is_dict_return=False
         )
         saved = await self._amazing_store.save_block_trading(records)
-        await self._advance_last_sync_dates(
-            sync_type, records, date_attr="trade_date"
-        )
+        await self._advance_last_sync_dates(sync_type, records, date_attr="trade_date")
         logger.info(f"{sync_type} 同步完成: {saved} 条大宗交易记录")
 
     async def _sync_margin_summary(self, today: date, period_id: str) -> None:
@@ -322,9 +324,7 @@ class FundFlowSyncJob(IncrementalSyncMixin):
         推进 last_sync,上游恢复后窗口语义自动补齐),不再空耗重试。
         """
         sync_type = _SYNC_MARGIN_SUMMARY
-        begin, end = await self._resolve_incremental_range(
-            sync_type, scope_key=None, today=today
-        )
+        begin, end = await self._resolve_incremental_range(sync_type, scope_key=None, today=today)
         df = await self._amazing_provider.get_margin_summary(
             local_path=self._cache_dir,
             is_local=False,
@@ -335,10 +335,7 @@ class FundFlowSyncJob(IncrementalSyncMixin):
         # 全量 df 的 TRADE_DATE 可能是 int/float(iterrows 上转)/"YYYY-MM-DD"
         # 字符串,统一归一成 8 位数字再比较
         td = pd.to_numeric(
-            df["TRADE_DATE"]
-            .astype(str)
-            .str.replace("-", "", regex=False)
-            .str.slice(0, 8),
+            df["TRADE_DATE"].astype(str).str.replace("-", "", regex=False).str.slice(0, 8),
             errors="coerce",
         )
         window = df[(td >= begin) & (td <= end)]
@@ -352,9 +349,7 @@ class FundFlowSyncJob(IncrementalSyncMixin):
         records = self._df_to_margin_summary_records(window)
         saved = await self._amazing_store.save_margin_summary(records)
         # Phase 03 D-08:全局表单条 last_sync_date(scope_key=None)
-        await self._advance_last_sync_date_global(
-            sync_type, records, date_attr="trade_date"
-        )
+        await self._advance_last_sync_date_global(sync_type, records, date_attr="trade_date")
         logger.info(f"{sync_type} 同步完成: {saved} 条两融汇总记录")
 
     async def _sync_margin_detail(self, today: date, period_id: str) -> None:
@@ -390,9 +385,7 @@ class FundFlowSyncJob(IncrementalSyncMixin):
                 )
             logger.info(f"{sync_type} {yesterday} 非交易日,0 条属正常")
         saved = await self._amazing_store.save_margin_detail(records)
-        await self._advance_last_sync_dates(
-            sync_type, records, date_attr="trade_date"
-        )
+        await self._advance_last_sync_dates(sync_type, records, date_attr="trade_date")
         logger.info(f"{sync_type} 同步完成: {saved} 条两融明细记录")
 
     # ------------------------------------------------------------------
@@ -468,8 +461,7 @@ class FundFlowSyncJob(IncrementalSyncMixin):
                 key = (begin, end)
                 window_groups.setdefault(key, []).append(code)
             logger.info(
-                f"{sync_type} 窗口分组: {len(universe)} 只 → "
-                f"{len(window_groups)} 组(月桶对齐)"
+                f"{sync_type} 窗口分组: {len(universe)} 只 → {len(window_groups)} 组(月桶对齐)"
             )
 
         api_method = getattr(self._amazing_provider, api_method_name)
@@ -484,10 +476,7 @@ class FundFlowSyncJob(IncrementalSyncMixin):
             if len(codes) <= 1:
                 batch_iter = [[c] for c in codes]
             else:
-                batch_iter = [
-                    codes[i : i + chunk_size]
-                    for i in range(0, len(codes), chunk_size)
-                ]
+                batch_iter = [codes[i : i + chunk_size] for i in range(0, len(codes), chunk_size)]
 
             for batch_codes in batch_iter:
                 try:
@@ -513,9 +502,7 @@ class FundFlowSyncJob(IncrementalSyncMixin):
                     for code_key, df in data.items():
                         if df is None or df.empty:
                             continue
-                        records.extend(
-                            self._df_to_margin_detail_records(df, code_key)
-                        )
+                        records.extend(self._df_to_margin_detail_records(df, code_key))
                 else:
                     # long_hu_bang/block_trading: DataFrame
                     if data is None or data.empty:
@@ -622,13 +609,13 @@ class FundFlowSyncJob(IncrementalSyncMixin):
         if len(value) == 10 and value[4] == "-" and value[7] == "-":
             try:
                 return date(int(value[:4]), int(value[5:7]), int(value[8:10]))
-            except (ValueError, IndexError):
+            except ValueError, IndexError:
                 return None
         # YYYYMMDD
         if len(value) == 8:
             try:
                 return date(int(value[:4]), int(value[4:6]), int(value[6:8]))
-            except (ValueError, IndexError):
+            except ValueError, IndexError:
                 return None
         return None
 
@@ -701,7 +688,7 @@ class FundFlowSyncJob(IncrementalSyncMixin):
         try:
             result = float(value)
             return None if pd.isna(result) else result
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             return None
 
     @staticmethod
@@ -710,7 +697,7 @@ class FundFlowSyncJob(IncrementalSyncMixin):
             return None
         try:
             return int(value)
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             return None
 
     @classmethod
@@ -728,22 +715,24 @@ class FundFlowSyncJob(IncrementalSyncMixin):
             if sector_name is None:
                 continue
             sector_type = cls._safe_str(row.get("板块类型")) or "行业"
-            records.append(AkshareSectorFundFlow(
-                trade_date=trade_date,
-                sector_type=sector_type,
-                sector_name=sector_name,
-                main_net_amount=cls._safe_float(row.get("主力净流入-净额")),
-                main_net_pct=cls._safe_float(row.get("主力净流入-净占比")),
-                super_large_net_amount=cls._safe_float(row.get("超大单类目-净额")),
-                super_large_net_pct=cls._safe_float(row.get("超大单类目-净占比")),
-                large_net_amount=cls._safe_float(row.get("大单类目-净额")),
-                large_net_pct=cls._safe_float(row.get("大单类目-净占比")),
-                medium_net_amount=cls._safe_float(row.get("中单类目-净额")),
-                medium_net_pct=cls._safe_float(row.get("中单类目-净占比")),
-                small_net_amount=cls._safe_float(row.get("小单类目-净额")),
-                small_net_pct=cls._safe_float(row.get("小单类目-净占比")),
-                top_stock=cls._safe_str(row.get("今日主力净流入最大股")),
-            ))
+            records.append(
+                AkshareSectorFundFlow(
+                    trade_date=trade_date,
+                    sector_type=sector_type,
+                    sector_name=sector_name,
+                    main_net_amount=cls._safe_float(row.get("主力净流入-净额")),
+                    main_net_pct=cls._safe_float(row.get("主力净流入-净占比")),
+                    super_large_net_amount=cls._safe_float(row.get("超大单类目-净额")),
+                    super_large_net_pct=cls._safe_float(row.get("超大单类目-净占比")),
+                    large_net_amount=cls._safe_float(row.get("大单类目-净额")),
+                    large_net_pct=cls._safe_float(row.get("大单类目-净占比")),
+                    medium_net_amount=cls._safe_float(row.get("中单类目-净额")),
+                    medium_net_pct=cls._safe_float(row.get("中单类目-净占比")),
+                    small_net_amount=cls._safe_float(row.get("小单类目-净额")),
+                    small_net_pct=cls._safe_float(row.get("小单类目-净占比")),
+                    top_stock=cls._safe_str(row.get("今日主力净流入最大股")),
+                )
+            )
         return records
 
     @classmethod
@@ -758,20 +747,22 @@ class FundFlowSyncJob(IncrementalSyncMixin):
             flow_mark = cls._safe_int(row.get("FLOW_MARK"))
             if not market_code or trade_date is None or not trader_name or flow_mark is None:
                 continue
-            records.append(LongHuBang(
-                market_code=market_code,
-                trade_date=trade_date,
-                security_name=cls._safe_str(row.get("SECURITY_NAME")),
-                reason_type=cls._safe_str(row.get("REASON_TYPE")),
-                reason_type_name=cls._safe_str(row.get("REASON_TYPE_NAME")),
-                change_range=cls._safe_float(row.get("CHANGE_RANGE")),
-                trader_name=trader_name,
-                flow_mark=flow_mark,
-                buy_amount=cls._safe_float(row.get("BUY_AMOUNT")),
-                sell_amount=cls._safe_float(row.get("SELL_AMOUNT")),
-                total_amount=cls._safe_float(row.get("TOTAL_AMOUNT")),
-                total_volume=cls._safe_float(row.get("TOTAL_VOLUME")),
-            ))
+            records.append(
+                LongHuBang(
+                    market_code=market_code,
+                    trade_date=trade_date,
+                    security_name=cls._safe_str(row.get("SECURITY_NAME")),
+                    reason_type=cls._safe_str(row.get("REASON_TYPE")),
+                    reason_type_name=cls._safe_str(row.get("REASON_TYPE_NAME")),
+                    change_range=cls._safe_float(row.get("CHANGE_RANGE")),
+                    trader_name=trader_name,
+                    flow_mark=flow_mark,
+                    buy_amount=cls._safe_float(row.get("BUY_AMOUNT")),
+                    sell_amount=cls._safe_float(row.get("SELL_AMOUNT")),
+                    total_amount=cls._safe_float(row.get("TOTAL_AMOUNT")),
+                    total_volume=cls._safe_float(row.get("TOTAL_VOLUME")),
+                )
+            )
         return records
 
     @classmethod
@@ -786,17 +777,19 @@ class FundFlowSyncJob(IncrementalSyncMixin):
             seller = cls._safe_str(row.get("B_SELLER_NAME"))
             if not market_code or trade_date is None or not buyer or not seller:
                 continue
-            records.append(BlockTrading(
-                market_code=market_code,
-                trade_date=trade_date,
-                b_share_price=cls._safe_float(row.get("B_SHARE_PRICE")),
-                b_share_volume=cls._safe_float(row.get("B_SHARE_VOLUME")),
-                b_frequency=cls._safe_int(row.get("B_FREQUENCY")),
-                block_avg_volume=cls._safe_float(row.get("BLOCK_AVG_VOLUME")),
-                b_share_amount=cls._safe_float(row.get("B_SHARE_AMOUNT")),
-                b_buyer_name=buyer,
-                b_seller_name=seller,
-            ))
+            records.append(
+                BlockTrading(
+                    market_code=market_code,
+                    trade_date=trade_date,
+                    b_share_price=cls._safe_float(row.get("B_SHARE_PRICE")),
+                    b_share_volume=cls._safe_float(row.get("B_SHARE_VOLUME")),
+                    b_frequency=cls._safe_int(row.get("B_FREQUENCY")),
+                    block_avg_volume=cls._safe_float(row.get("BLOCK_AVG_VOLUME")),
+                    b_share_amount=cls._safe_float(row.get("B_SHARE_AMOUNT")),
+                    b_buyer_name=buyer,
+                    b_seller_name=seller,
+                )
+            )
         return records
 
     @staticmethod
@@ -825,33 +818,25 @@ class FundFlowSyncJob(IncrementalSyncMixin):
             trade_date = cls._normalize_date_str(row.get("TRADE_DATE"))
             if trade_date is None:
                 continue
-            records.append(MarginSummary(
-                trade_date=trade_date,
-                sum_borrow_money_balance=cls._safe_float(
-                    row.get("SUM_BORROW_MONEY_BALANCE")
-                ),
-                sum_purch_with_borrow_money=cls._safe_float(
-                    row.get("SUM_PURCH_WITH_BORROW_MONEY")
-                ),
-                sum_repayment_of_borrow_money=cls._safe_float(
-                    row.get("SUM_REPAYMENT_OF_BORROW_MONEY")
-                ),
-                sum_sec_lending_balance=cls._safe_float(
-                    row.get("SUM_SEC_LENDING_BALANCE")
-                ),
-                sum_sales_of_borrowed_sec=cls._safe_float(
-                    row.get("SUM_SALES_OF_BORROWED_SEC")
-                ),
-                sum_margin_trade_balance=cls._safe_float(
-                    row.get("SUM_MARGIN_TRADE_BALANCE")
-                ),
-            ))
+            records.append(
+                MarginSummary(
+                    trade_date=trade_date,
+                    sum_borrow_money_balance=cls._safe_float(row.get("SUM_BORROW_MONEY_BALANCE")),
+                    sum_purch_with_borrow_money=cls._safe_float(
+                        row.get("SUM_PURCH_WITH_BORROW_MONEY")
+                    ),
+                    sum_repayment_of_borrow_money=cls._safe_float(
+                        row.get("SUM_REPAYMENT_OF_BORROW_MONEY")
+                    ),
+                    sum_sec_lending_balance=cls._safe_float(row.get("SUM_SEC_LENDING_BALANCE")),
+                    sum_sales_of_borrowed_sec=cls._safe_float(row.get("SUM_SALES_OF_BORROWED_SEC")),
+                    sum_margin_trade_balance=cls._safe_float(row.get("SUM_MARGIN_TRADE_BALANCE")),
+                )
+            )
         return records
 
     @classmethod
-    def _df_to_margin_detail_records(
-        cls, df: pd.DataFrame, market_code: str
-    ) -> list[MarginDetail]:
+    def _df_to_margin_detail_records(cls, df: pd.DataFrame, market_code: str) -> list[MarginDetail]:
         """两融明细 df → VO. dict value 行结构,大写列 → snake."""
         df_reset = df.reset_index() if "TRADE_DATE" not in df.columns else df
         records: list[MarginDetail] = []
@@ -861,25 +846,19 @@ class FundFlowSyncJob(IncrementalSyncMixin):
                 continue
             # market_code 优先取 df 列,fallback 传入的 code
             mc = cls._safe_str(row.get("MARKET_CODE")) or market_code
-            records.append(MarginDetail(
-                market_code=mc,
-                trade_date=trade_date,
-                security_name=cls._safe_str(row.get("SECURITY_NAME")),
-                borrow_money_balance=cls._safe_float(row.get("BORROW_MONEY_BALANCE")),
-                purch_with_borrow_money=cls._safe_float(
-                    row.get("PURCH_WITH_BORROW_MONEY")
-                ),
-                repayment_of_borrow_money=cls._safe_float(
-                    row.get("REPAYMENT_OF_BORROW_MONEY")
-                ),
-                sec_lending_balance=cls._safe_float(row.get("SEC_LENDING_BALANCE")),
-                sales_of_borrowed_sec=cls._safe_float(row.get("SALES_OF_BORROWED_SEC")),
-                repayment_of_borrow_sec=cls._safe_float(
-                    row.get("REPAYMENT_OF_BORROW_SEC")
-                ),
-                sec_lending_balance_vol=cls._safe_float(
-                    row.get("SEC_LENDING_BALANCE_VOL")
-                ),
-                margin_trade_balance=cls._safe_float(row.get("MARGIN_TRADE_BALANCE")),
-            ))
+            records.append(
+                MarginDetail(
+                    market_code=mc,
+                    trade_date=trade_date,
+                    security_name=cls._safe_str(row.get("SECURITY_NAME")),
+                    borrow_money_balance=cls._safe_float(row.get("BORROW_MONEY_BALANCE")),
+                    purch_with_borrow_money=cls._safe_float(row.get("PURCH_WITH_BORROW_MONEY")),
+                    repayment_of_borrow_money=cls._safe_float(row.get("REPAYMENT_OF_BORROW_MONEY")),
+                    sec_lending_balance=cls._safe_float(row.get("SEC_LENDING_BALANCE")),
+                    sales_of_borrowed_sec=cls._safe_float(row.get("SALES_OF_BORROWED_SEC")),
+                    repayment_of_borrow_sec=cls._safe_float(row.get("REPAYMENT_OF_BORROW_SEC")),
+                    sec_lending_balance_vol=cls._safe_float(row.get("SEC_LENDING_BALANCE_VOL")),
+                    margin_trade_balance=cls._safe_float(row.get("MARGIN_TRADE_BALANCE")),
+                )
+            )
         return records

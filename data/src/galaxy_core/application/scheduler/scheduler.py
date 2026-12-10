@@ -110,6 +110,8 @@ class AutoSyncScheduler:
 
         # Phase 02 资金流向同步任务(02-08, 2026-06-19 范围修订后仅 fundflow)
         self._fundflow_job = container.fundflow_job()
+        # 股东/配股 6 表同步任务(#24)
+        self._shareholder_job = container.shareholder_job()
 
         # 跟踪上次同步时间（用于周期性同步）
         self._last_sync_time: datetime | None = None
@@ -555,6 +557,9 @@ class AutoSyncScheduler:
             ("财务数据", self._financial_job.run),
             ("refdata stock_basic", self._refdata_job.run_stock_basic),
             ("refdata backward_factor", self._refdata_job.run_backward_factor),
+            # #24:股东/配股 6 表(排在 refdata 之后让 universe DB fallback 用上当日
+            # 名单;事件/季度级数据新鲜度要求低于 K 线,故在 K 线段之前)
+            ("股东/配股数据", self._shareholder_job.run_daily),
         ):
             try:
                 await fn(today)
