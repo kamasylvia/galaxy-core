@@ -1,0 +1,5 @@
+# commit-check 配置：仓库已有的 Conventional Commits / subject ≤80 / Conventional Branch 规则
+# 全部沿用默认值，仅追加个人分支前缀白名单（commit-check 对 allow_branch_names 条目按正则匹配）。
+
+[branch]
+allow_branch_names = ["kamasylvia/.+"]
